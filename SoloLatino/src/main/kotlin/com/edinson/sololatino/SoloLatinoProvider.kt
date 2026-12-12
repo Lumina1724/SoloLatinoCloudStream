@@ -4,7 +4,7 @@ import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
-import org.jsoup.nodes.Element
+
 import java.net.URI
 import java.net.URLEncoder
 import java.net.URLDecoder
@@ -16,6 +16,8 @@ class SoloLatinoProvider : MainAPI() {
     override var lang = "mx"
     override val hasMainPage = true
     override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries, TvType.Anime, TvType.Cartoon)
+    override var sequentialMainPage = true
+    private val catalog = Catalog()
     override val mainPage = mainPageOf(
         "$mainUrl/" to "Inicio",
         "$mainUrl/peliculas" to "Películas",
@@ -24,8 +26,8 @@ class SoloLatinoProvider : MainAPI() {
     )
 
     private fun absolute(raw: String, base: String): String? = try {
-        URI(base).resolve(raw.trim()).takeIf {
-            it.scheme in listOf("https", "http") && it.host != null && it.userInfo == null
+        if (raw.isBlank()) null else URI(base).resolve(raw.trim()).takeIf {
+            it.scheme == "https" && it.host != null && it.userInfo == null
         }?.toString()
     } catch (_: Exception) { null }
 
@@ -35,33 +37,33 @@ class SoloLatinoProvider : MainAPI() {
 
     private suspend fun page(url: String): Document {
         val response = app.get(url, timeout = 20)
-        if (response.code !in 200..299) throw ErrorLoadingException("SoloLatino: HTTP ${response.code}")
+        if (response.code !in 200..299) throw HttpFailure(response.code)
         return Jsoup.parse(response.text, url)
     }
 
-    private fun card(element: Element, base: String): SearchResponse? {
-        val anchor = element.selectFirst("a[href]") ?: return null
-        val url = absolute(anchor.attr("href"), base) ?: return null
-        if (!onSite(url)) return null
-        val title = element.selectFirst(".card__title")?.text()?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val type = if (url.contains("/pelicula/")) TvType.Movie else TvType.TvSeries
-        return newMovieSearchResponse(title, url, type) {
-            posterUrl = element.selectFirst("img")?.let { absolute(it.attr("data-src").ifBlank { it.attr("src") }, base) }
-        }
-    }
 
     private fun cards(doc: Document): List<SearchResponse> =
-        doc.select("div.card").mapNotNull { card(it, doc.baseUri()) }.distinctBy { it.url }
+        catalogLinks(doc).map { (title, url, image) ->
+            val type = if (url.contains("/pelicula/")) TvType.Movie else TvType.TvSeries
+            newMovieSearchResponse(title, url, type) { posterUrl = image }
+        }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val url = if (page <= 1) request.data else {
             val separator = if (request.data.contains('?')) '&' else '?'
             "${request.data}${separator}page=$page"
         }
-        val doc = page(url)
+        var doc: Document? = null
+        val result = runCatching { cards(page(url).also { doc = it }) }
+        val items = if (page > 1) result.getOrThrow() else try {
+            catalog.section(request.data == mainPage.first().data, request.data == mainPage.last().data, request.name, result)
+        } catch (e: CancellationException) { throw e }
+        catch (e: IllegalStateException) { throw ErrorLoadingException("SoloLatino v3 · ${e.message}") }
+        if (items.isEmpty()) return newHomePageResponse(emptyList<HomePageList>(), false)
+        val document = requireNotNull(doc)
         return newHomePageResponse(
-            listOf(HomePageList(request.name, cards(doc))),
-            doc.select("a[href*='page=']").any { it.text().contains('›') || it.text().contains("Siguiente", true) }
+            listOf(HomePageList(request.name, items)),
+            document.select("a[href*='page=']").any { it.text().contains('›') || it.text().contains("Siguiente", true) }
         )
     }
 
@@ -110,10 +112,13 @@ class SoloLatinoProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         if (!onSite(data)) return false
-        val doc = page(data)
+        val detail = app.get(data, timeout = 20)
+        if (detail.code !in 200..299) throw ErrorLoadingException("Ficha HTTP ${detail.code}")
+        val doc = Jsoup.parse(detail.text, data)
         val buttons = doc.select("button.server-btn[data-player-token]")
         if (buttons.isEmpty()) return false
-        val session = app.get("$mainUrl/sanctum/csrf-cookie", timeout = 20).cookies
+        val session = if ("XSRF-TOKEN" in detail.cookies) detail.cookies else
+            detail.cookies + app.get("$mainUrl/sanctum/csrf-cookie", cookies = detail.cookies, timeout = 20).cookies
         val xsrf = session["XSRF-TOKEN"]?.let { URLDecoder.decode(it, "UTF-8") } ?: return false
         val headers = mapOf(
             "Accept" to "application/json",
@@ -127,11 +132,15 @@ class SoloLatinoProvider : MainAPI() {
             val token = button.attr("data-player-token")
             val label = button.text().trim().ifBlank { "Servidor" }
             try {
-                val resolved = app.post("$mainUrl/api/player-url", headers = headers,
-                    cookies = session, json = mapOf("t" to token)).parsedSafe<PlayerResult>() ?: continue
+                val response = app.post("$mainUrl/api/player-url", headers = headers,
+                    cookies = session, json = mapOf("t" to token), timeout = 15)
+                if (response.code !in 200..299) continue
+                val resolved = response.parsedSafe<PlayerResult>() ?: continue
                 val playerUrl = absolute(resolved.url, mainUrl) ?: continue
-                if (resolved.type.equals("mp4", true) && playerUrl.startsWith("https://")) {
-                    callback(newExtractorLink("SoloLatino", label, playerUrl) { referer = data })
+                val format = mediaType(playerUrl, resolved.type)
+                if (format != null) {
+                    val kind = if (format == "hls") ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
+                    callback(newExtractorLink("SoloLatino", label, playerUrl, kind) { referer = data })
                     found++
                     continue
                 }
@@ -139,6 +148,15 @@ class SoloLatinoProvider : MainAPI() {
                 loadExtractor(playerUrl, data, subtitleCallback) { extracted.add(it) }
                 if (extracted.isEmpty()) {
                     val playerDoc = page(playerUrl)
+                    for (source in playerDoc.select("video[src], video source[src]")) {
+                        val src = absolute(source.attr("src"), playerUrl) ?: continue
+                        val kind = when (mediaType(src, source.attr("type"))) {
+                            "hls" -> ExtractorLinkType.M3U8
+                            "mp4" -> ExtractorLinkType.VIDEO
+                            else -> continue
+                        }
+                        extracted.add(newExtractorLink("SoloLatino", "HTML5", src, kind) { referer = playerUrl })
+                    }
                     playerDoc.select("iframe[src]").forEach { frame ->
                         absolute(frame.attr("src"), playerUrl)?.let { frameUrl ->
                             loadExtractor(frameUrl, playerUrl, subtitleCallback) { extracted.add(it) }

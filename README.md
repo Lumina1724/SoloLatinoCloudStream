@@ -4,12 +4,12 @@ Extensión experimental e independiente para consultar el catálogo público de 
 
 Incluye películas, series, búsqueda, episodios y selección de servidores. El proveedor solo entrega enlaces que el sitio expone sin autenticación ni restricciones técnicas; no incorpora vídeos ni credenciales.
 
-**Estado:** el `.cs3` compila y se instala, pero en Android la portada recibió `SoloLatino: HTTP 403` el 12 de diciembre de 2026. Esto sucede antes de cargar fichas o reproductores, por lo que la extensión no está operativa. Caso de referencia: `https://sololatino.net/pelicula/los-fantasmas-de-mis-ex`, que el usuario pudo reproducir en el navegador del móvil.
 
-El sitio respondió 403 a la petición de catálogo de CloudStream. La versión 2 prueba la dirección normal de la primera página sin `?page=1`, porque ambas extensiones consultaban la primera página con ese parámetro. Esta hipótesis aún requiere prueba en Android; no se debe presentar la versión como funcional hasta entonces. No se implementarán técnicas para eludir controles de acceso del sitio.
+**Versión 3 experimental**. En Android se observó un 403 en la portada. Las secciones ahora cargan por separado y en orden. Si ninguna devuelve fichas, se muestran los resultados por sección. La búsqueda funciona por separado desde la lupa. Se mantienen las cookies de la ficha para solicitar el reproductor al mismo sitio y se reconocen fuentes HTML5, MP4 y HLS públicas.
 
-Para instalarla cuando GitHub Actions termine, agrega a CloudStream:
+Las pruebas locales con datos simulados cubren fallos parciales y totales, reconocimiento de fichas y formatos. Falta confirmar catálogo y reproducción en Android. No hay un dispositivo conectado para probarlos.
+
+Para instalar, agrega a CloudStream:
 
 `https://raw.githubusercontent.com/Lumina1724/SoloLatinoCloudStream/builds/repo.json`
 
-El proyecto utiliza la API pública de CloudStream. No está afiliado a SoloLatino ni al autor de otras extensiones.
