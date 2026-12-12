@@ -5,6 +5,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CatalogTest {
+    @Test fun distinguishesRouteFromExpiredToken() {
+        assertEquals("ruta", errorCategory("The route api/player-url could not be found."))
+        assertEquals("caducado", errorCategory("Expired token secret"))
+        assertEquals("JSON", errorCategory("private value"))
+    }
     @Test fun errorSummaryKeepsResponsePrivate() {
         assertEquals("JSON", responseFormat("""  {"message":"private"}"""))
         assertEquals("HTML", responseFormat("<html>private</html>"))

@@ -66,7 +66,7 @@ class SoloLatinoProvider : MainAPI() {
         val items = if (page > 1) result.getOrThrow() else try {
             catalog.section(request.data == mainPage.first().data, request.data == mainPage.last().data, request.name, result)
         } catch (e: CancellationException) { throw e }
-        catch (e: IllegalStateException) { throw ErrorLoadingException("SoloLatino v5 · ${e.message}") }
+        catch (e: IllegalStateException) { throw ErrorLoadingException("SoloLatino v6 · ${e.message}") }
         if (items.isEmpty()) return newHomePageResponse(emptyList<HomePageList>(), false)
         synchronized(recent) {
             items.forEach { recent[it.url] = it }
@@ -136,7 +136,7 @@ class SoloLatinoProvider : MainAPI() {
     private fun failure(reason: String): Boolean {
         val ctx = (getContext() as? Context)?.applicationContext ?: return false
         Handler(Looper.getMainLooper()).post {
-            Toast.makeText(ctx, "SoloLatino v5 · $reason", Toast.LENGTH_LONG).show()
+            Toast.makeText(ctx, "SoloLatino v6 · $reason", Toast.LENGTH_LONG).show()
         }
         return false
     }
@@ -148,20 +148,21 @@ class SoloLatinoProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         if (!onSite(data)) return false
-        val detail = try { app.get(data, timeout = 20) }
+        val initial = try {
+            val init = app.get("$mainUrl/sanctum/csrf-cookie", referer = data,
+                headers = mapOf("Accept" to "application/json"), timeout = 20)
+            if (init.code !in 200..299) return failure("Sesión HTTP ${init.code}")
+            init.cookies
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { return failure("Error de conexión de sesión") }
+        val detail = try { app.get(data, cookies = initial, headers = mapOf("Cache-Control" to "no-cache"), timeout = 20) }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { return failure("Error de conexión con la ficha") }
         if (detail.code !in 200..299) return failure("Ficha HTTP ${detail.code}")
         val doc = Jsoup.parse(detail.text, data)
         val buttons = doc.select("button.server-btn[data-player-token]")
         if (buttons.isEmpty()) return failure("Sin botones de servidor")
-        val session = try {
-            val init = app.get("$mainUrl/sanctum/csrf-cookie", cookies = detail.cookies, referer = data,
-                headers = mapOf("Accept" to "application/json"), timeout = 20)
-            if (init.code !in 200..299) return failure("Sesión HTTP ${init.code}")
-            detail.cookies + init.cookies
-        } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { return failure("Error de conexión de sesión") }
+        val session = initial + detail.cookies
         val xsrf = session["XSRF-TOKEN"]?.let { URLDecoder.decode(it.replace("+", "%2B"), "UTF-8") } ?: return failure("Sin sesión de reproducción")
         val headers = mapOf(
             "Accept" to "application/json",
@@ -185,7 +186,11 @@ class SoloLatinoProvider : MainAPI() {
                     cookies = session, json = mapOf("t" to token), timeout = 15, allowRedirects = false)
 
                 if (response.code !in 200..299) {
-                    val format = responseFormat(response.text)
+                    val body = response.text
+                    val format = try {
+                        val err = JSONObject(body)
+                        errorCategory(listOf("message", "error", "code", "detail").joinToString(" ") { err.optString(it) })
+                    } catch (_: Exception) { responseFormat(body) }
                     issues += "S${index + 1} ${response.code} $format"
                     continue
                 }

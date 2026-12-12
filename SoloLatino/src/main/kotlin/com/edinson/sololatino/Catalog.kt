@@ -29,6 +29,19 @@ internal class Catalog {
 
 internal class HttpFailure(val code: Int) : Exception("HTTP $code")
 
+internal fun errorCategory(message: String): String {
+    val text = message.lowercase()
+    return when {
+        listOf("route ", "ruta ", "route_not_found").any { it in text } -> "ruta"
+        listOf("expired", "caduc", "expirad").any { it in text } -> "caducado"
+        listOf("csrf", "session", "sesión").any { it in text } -> "sesión"
+        "token" in text -> "token"
+        "player" in text || "reproductor" in text -> "reproductor"
+        "not found" in text || "no encontrado" in text -> "sin recurso"
+        else -> "JSON"
+    }
+}
+
 internal fun responseFormat(body: String): String = when (body.trimStart().firstOrNull()) {
     '{', '[' -> "JSON"
     '<' -> "HTML"

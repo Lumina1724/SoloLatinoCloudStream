@@ -1,4 +1,4 @@
-version = 5
+version = 6
 cloudstream {
     description = "SoloLatino Fix · Catálogo y servidores públicos (experimental)."
     authors = listOf("Lumina1724")
