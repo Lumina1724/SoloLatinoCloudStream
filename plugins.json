@@ -1,0 +1,24 @@
+[
+  {
+    "fileHash": "sha256-12f8b0cbaccb658ed6a0d0afb967afdf2a4ebfd21e95e6df7a07deadb43c6396",
+    "apiVersion": 1,
+    "repositoryUrl": "https://github.com/Lumina1724/SoloLatinoCloudStream",
+    "fileSize": 39089,
+    "status": 3,
+    "language": "es",
+    "authors": [
+      "Lumina1724"
+    ],
+    "tvTypes": [
+      "Movie",
+      "TvSeries",
+      "Anime",
+      "Cartoon"
+    ],
+    "version": 6,
+    "internalName": "SoloLatino",
+    "description": "SoloLatino Fix · Catálogo y servidores públicos (experimental).",
+    "url": "https://raw.githubusercontent.com/Lumina1724/SoloLatinoCloudStream/builds/SoloLatino.cs3",
+    "name": "SoloLatino"
+  }
+]

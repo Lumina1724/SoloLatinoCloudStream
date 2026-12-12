@@ -1,0 +1,8 @@
+{
+  "name": "SoloLatino CloudStream (experimental)",
+  "description": "Prueba comunitaria no verificada de proveedor para CloudStream",
+  "manifestVersion": 1,
+  "pluginLists": [
+    "https://raw.githubusercontent.com/Lumina1724/SoloLatinoCloudStream/builds/plugins.json"
+  ]
+}
