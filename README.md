@@ -13,3 +13,9 @@ Para instalar, agrega a CloudStream:
 
 `https://raw.githubusercontent.com/Lumina1724/SoloLatinoCloudStream/builds/repo.json`
 
+
+## Versión 4 experimental
+
+La v3 ya muestra películas en Android según la prueba del usuario. La v4 usa español general (es). En la lupa comprueba el filtro de proveedores y selecciona SoloLatino Fix. La búsqueda rápida usa hasta 400 fichas recientes en memoria. Al confirmar la consulta también se busca en el sitio.
+
+Se reconocen marcos con carga diferida y respuestas JSON anidadas. Si no se obtiene vídeo, un aviso temporal indica la etapa o el dominio sin mostrar cookies ni direcciones completas. Falta validar los servidores y la búsqueda en Android.

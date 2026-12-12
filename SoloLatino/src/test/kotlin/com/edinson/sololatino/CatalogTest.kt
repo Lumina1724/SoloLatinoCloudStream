@@ -5,6 +5,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CatalogTest {
+    @Test fun searchWithoutAccentsOrTracking() {
+        val doc = Jsoup.parse("""<a href="/pelicula/a?from=search">El último viaje</a>""", "https://sololatino.net/")
+        val (title,url) = catalogLinks(doc).single()
+        assertEquals("https://sololatino.net/pelicula/a",url)
+        assertTrue(matchesTitle(title,"VIAJE ultimo"))
+        assertFalse(matchesTitle(title,"viaje a Marte"))
+        assertFalse(matchesTitle(title," "))
+    }
     @Test fun recognizesMediaAndRejectsNonMedia() {
         assertEquals("hls", mediaType("https://example.org/demo.m3u8?q=1", ""))
         assertEquals("mp4", mediaType("https://example.org/demo", "video/mp4"))

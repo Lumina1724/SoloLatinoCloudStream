@@ -32,14 +32,22 @@ internal class HttpFailure(val code: Int) : Exception("HTTP $code")
 internal fun catalogLinks(doc: Document) = doc.select(".card, a[href*=/pelicula/], a[href*=/serie/]")
     .mapNotNull { item ->
         val anchor = if (item.tagName() == "a") item else item.selectFirst("a[href]") ?: return@mapNotNull null
-        val url = anchor.absUrl("href")
+        val url = anchor.absUrl("href").substringBefore('?').substringBefore('#').trimEnd('/')
         if (!Regex("https://sololatino[.]net/(pelicula|serie)/[^/?#]+/?").matches(url)) return@mapNotNull null
         val img: org.jsoup.nodes.Element? = item.selectFirst("img")
         val title = item.selectFirst(".card__title")?.text().orEmpty()
-            .ifBlank { img?.attr("alt").orEmpty() }.ifBlank { anchor.attr("title") }.trim()
+            .ifBlank { img?.attr("alt").orEmpty() }.ifBlank { anchor.attr("title") }.ifBlank { anchor.text() }.trim()
         if (title.isBlank()) return@mapNotNull null
         Triple(title, url, img?.let { it.absUrl("data-src").ifBlank { it.absUrl("src") } })
     }.distinctBy { it.second }
+
+internal fun matchesTitle(title: String, query: String): Boolean {
+    fun words(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "").split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }
+    val terms = words(query)
+    val name = words(title).joinToString(" ")
+    return terms.isNotEmpty() && terms.all { name.contains(it) }
+}
 
 internal fun mediaType(url: String, hint: String): String? {
     val path = url.substringBefore('?').substringBefore('#').lowercase()
