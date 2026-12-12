@@ -1,0 +1,6 @@
+{
+  "name": "SoloLatino CloudStream",
+  "description": "Extensión experimental independiente",
+  "manifestVersion": 1,
+  "pluginLists": ["https://raw.githubusercontent.com/Lumina1724/SoloLatinoCloudStream/builds/plugins.json"]
+}

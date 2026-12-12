@@ -1,0 +1,50 @@
+name: Compilar y publicar repositorio CloudStream
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: cloudstream-publication
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: false
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Validar y compilar
+        run: |
+          
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest make makePluginsJson --stacktrace
+          python3 preparar-publicacion.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SoloLatino
+          path: publicacion/
+          if-no-files-found: error
+      - name: Publicar rama builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd publicacion
+          git init -b builds
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .
+          git commit -m "Build $GITHUB_SHA"
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push --force origin builds
+          echo "Repositorio: https://raw.githubusercontent.com/$GITHUB_REPOSITORY/builds/repo.json" >> "$GITHUB_STEP_SUMMARY"
+
+
