@@ -29,6 +29,13 @@ internal class Catalog {
 
 internal class HttpFailure(val code: Int) : Exception("HTTP $code")
 
+internal fun responseFormat(body: String): String = when (body.trimStart().firstOrNull()) {
+    '{', '[' -> "JSON"
+    '<' -> "HTML"
+    null -> "vacío"
+    else -> "texto"
+}
+
 internal fun catalogLinks(doc: Document) = doc.select(".card, a[href*=/pelicula/], a[href*=/serie/]")
     .mapNotNull { item ->
         val anchor = if (item.tagName() == "a") item else item.selectFirst("a[href]") ?: return@mapNotNull null

@@ -66,7 +66,7 @@ class SoloLatinoProvider : MainAPI() {
         val items = if (page > 1) result.getOrThrow() else try {
             catalog.section(request.data == mainPage.first().data, request.data == mainPage.last().data, request.name, result)
         } catch (e: CancellationException) { throw e }
-        catch (e: IllegalStateException) { throw ErrorLoadingException("SoloLatino v4 · ${e.message}") }
+        catch (e: IllegalStateException) { throw ErrorLoadingException("SoloLatino v5 · ${e.message}") }
         if (items.isEmpty()) return newHomePageResponse(emptyList<HomePageList>(), false)
         synchronized(recent) {
             items.forEach { recent[it.url] = it }
@@ -136,7 +136,7 @@ class SoloLatinoProvider : MainAPI() {
     private fun failure(reason: String): Boolean {
         val ctx = (getContext() as? Context)?.applicationContext ?: return false
         Handler(Looper.getMainLooper()).post {
-            Toast.makeText(ctx, "SoloLatino v4 · $reason", Toast.LENGTH_LONG).show()
+            Toast.makeText(ctx, "SoloLatino v5 · $reason", Toast.LENGTH_LONG).show()
         }
         return false
     }
@@ -155,13 +155,14 @@ class SoloLatinoProvider : MainAPI() {
         val doc = Jsoup.parse(detail.text, data)
         val buttons = doc.select("button.server-btn[data-player-token]")
         if (buttons.isEmpty()) return failure("Sin botones de servidor")
-        val session = if ("XSRF-TOKEN" in detail.cookies) detail.cookies else try {
-            val init = app.get("$mainUrl/sanctum/csrf-cookie", cookies = detail.cookies, timeout = 20)
+        val session = try {
+            val init = app.get("$mainUrl/sanctum/csrf-cookie", cookies = detail.cookies, referer = data,
+                headers = mapOf("Accept" to "application/json"), timeout = 20)
             if (init.code !in 200..299) return failure("Sesión HTTP ${init.code}")
             detail.cookies + init.cookies
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { return failure("Error de conexión de sesión") }
-        val xsrf = session["XSRF-TOKEN"]?.let { URLDecoder.decode(it, "UTF-8") } ?: return failure("Sin sesión de reproducción")
+        val xsrf = session["XSRF-TOKEN"]?.let { URLDecoder.decode(it.replace("+", "%2B"), "UTF-8") } ?: return failure("Sin sesión de reproducción")
         val headers = mapOf(
             "Accept" to "application/json",
             "Content-Type" to "application/json",
@@ -171,16 +172,21 @@ class SoloLatinoProvider : MainAPI() {
         )
         var found = 0
         val issues = linkedSetOf<String>()
-        for (button in buttons) {
-            val token = button.attr("data-player-token")
+        for ((index, button) in buttons.withIndex()) {
+            val token = button.attr("data-player-token").trim()
+            if (token.isEmpty()) {
+                issues += "S${index + 1} sin identificador"
+                continue
+            }
             val label = button.text().trim().ifBlank { "Servidor" }
             var stage = "Solicitud"
             try {
                 val response = app.post("$mainUrl/api/player-url", headers = headers,
-                    cookies = session, json = mapOf("t" to token), timeout = 15)
+                    cookies = session, json = mapOf("t" to token), timeout = 15, allowRedirects = false)
 
                 if (response.code !in 200..299) {
-                    issues += "Servidor HTTP ${response.code}"
+                    val format = responseFormat(response.text)
+                    issues += "S${index + 1} ${response.code} $format"
                     continue
                 }
                 stage = "Respuesta de servidor"

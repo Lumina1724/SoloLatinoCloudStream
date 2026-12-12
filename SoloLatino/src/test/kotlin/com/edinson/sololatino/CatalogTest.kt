@@ -5,6 +5,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CatalogTest {
+    @Test fun errorSummaryKeepsResponsePrivate() {
+        assertEquals("JSON", responseFormat("""  {"message":"private"}"""))
+        assertEquals("HTML", responseFormat("<html>private</html>"))
+        assertEquals("vacío", responseFormat("  "))
+    }
     @Test fun searchWithoutAccentsOrTracking() {
         val doc = Jsoup.parse("""<a href="/pelicula/a?from=search">El último viaje</a>""", "https://sololatino.net/")
         val (title,url) = catalogLinks(doc).single()
