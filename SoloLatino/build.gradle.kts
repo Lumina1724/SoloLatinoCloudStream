@@ -1,4 +1,4 @@
-version = 1
+version = 2
 cloudstream {
     description = "Catálogo de SoloLatino: catálogo y servidores públicos (experimental)."
     authors = listOf("Lumina1724")

@@ -17,6 +17,7 @@ class SoloLatinoProvider : MainAPI() {
     override val hasMainPage = true
     override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries, TvType.Anime, TvType.Cartoon)
     override val mainPage = mainPageOf(
+        "$mainUrl/" to "Inicio",
         "$mainUrl/peliculas" to "Películas",
         "$mainUrl/series" to "Series",
         "$mainUrl/animes" to "Animes"
@@ -53,8 +54,11 @@ class SoloLatinoProvider : MainAPI() {
         doc.select("div.card").mapNotNull { card(it, doc.baseUri()) }.distinctBy { it.url }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val separator = if (request.data.contains('?')) '&' else '?'
-        val doc = page("${request.data}${separator}page=$page")
+        val url = if (page <= 1) request.data else {
+            val separator = if (request.data.contains('?')) '&' else '?'
+            "${request.data}${separator}page=$page"
+        }
+        val doc = page(url)
         return newHomePageResponse(
             listOf(HomePageList(request.name, cards(doc))),
             doc.select("a[href*='page=']").any { it.text().contains('›') || it.text().contains("Siguiente", true) }
